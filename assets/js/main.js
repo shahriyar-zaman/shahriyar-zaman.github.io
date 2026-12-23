@@ -45,49 +45,158 @@
   syncThemeButtons();
 
   /* ------------------------------------------- on-this-page rail (home) */
+  // A "reading path": one icon node per section on a vertical track that fills
+  // as the reader scrolls, a ring for overall page progress, and a short hint
+  // under the section currently in view.
   var tocHost = document.querySelector("[data-toc]");
   if (tocHost) {
     var heads = Array.prototype.slice.call(tocHost.querySelectorAll("h2[id]"));
     if (heads.length > 1) {
+      var SVGNS = "http://www.w3.org/2000/svg";
+      var TOC_ICONS = {
+        about: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21c0-4 3.6-6 8-6s8 2 8 6",
+        news: "M4 5h13v14a2 2 0 0 0 2 2H6a2 2 0 0 1-2-2z M17 9h3v10a2 2 0 0 1-2 2 M8 9h5 M8 13h5 M8 17h3",
+        publications: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z M14 3v5h5 M9 13h6 M9 17h4",
+        experience: "M9 3h6 M10 3v6l-5.6 9.4A1.7 1.7 0 0 0 5.9 21h12.2a1.7 1.7 0 0 0 1.5-2.6L14 9V3 M7.5 15h9",
+        skills: "M8 7l-5 5 5 5 M16 7l5 5-5 5 M13.5 4l-3 16",
+        service: "M12 15a5 5 0 1 0 0-10 5 5 0 0 0 0 10z M8.5 13.5L7 21l5-2.5 5 2.5-1.5-7.5"
+      };
+      var tocCount = function (sel) {
+        return document.querySelectorAll(sel).length;
+      };
+      var TOC_HINTS = {
+        about: function () {
+          return "Bio & research directions";
+        },
+        news: function () {
+          return "Latest milestones";
+        },
+        publications: function () {
+          var n = tocCount(".spub");
+          return n ? n + " featured papers" : "Featured papers";
+        },
+        experience: function () {
+          var n = tocCount(".roles > li");
+          return n ? n + " research roles" : "Research roles";
+        },
+        skills: function () {
+          return "Languages, frameworks & methods";
+        },
+        service: function () {
+          return "Reviewing, teaching & talks";
+        }
+      };
+
       var rail = document.createElement("nav");
       rail.className = "toc";
       rail.setAttribute("aria-label", "On this page");
-      var title = document.createElement("div");
-      title.className = "toc__title";
-      title.textContent = "Page Contents";
-      rail.appendChild(title);
-      var railLinks = heads.map(function (h) {
+      rail.innerHTML =
+        '<div class="toc__head"><span class="toc__title">On this page</span>' +
+        '<span class="toc__ring" aria-hidden="true"><svg viewBox="0 0 36 36">' +
+        '<circle class="toc__ring-track" cx="18" cy="18" r="15.5"></circle>' +
+        '<circle class="toc__ring-fill" cx="18" cy="18" r="15.5"></circle></svg>' +
+        '<span class="toc__pct">0%</span></span></div>' +
+        '<div class="toc__body"><span class="toc__track" aria-hidden="true"><span class="toc__fill"></span></span>' +
+        '<ol class="toc__list"></ol></div>';
+      var tocList = rail.querySelector(".toc__list");
+      var railLinks = heads.map(function (h, i) {
+        var li = document.createElement("li");
         var a = document.createElement("a");
+        a.className = "toc__item";
         a.href = "#" + h.id;
-        var glyph = h.getAttribute("data-toc-icon");
-        if (glyph) {
-          var icon = document.createElement("span");
-          icon.className = "toc__icon";
-          icon.setAttribute("aria-hidden", "true");
-          icon.textContent = glyph;
-          a.appendChild(icon);
+        var node = document.createElement("span");
+        node.className = "toc__node";
+        node.setAttribute("aria-hidden", "true");
+        if (TOC_ICONS[h.id]) {
+          var svg = document.createElementNS(SVGNS, "svg");
+          svg.setAttribute("viewBox", "0 0 24 24");
+          svg.setAttribute("class", "toc__svg");
+          var path = document.createElementNS(SVGNS, "path");
+          path.setAttribute("d", TOC_ICONS[h.id]);
+          svg.appendChild(path);
+          node.appendChild(svg);
+        } else {
+          node.textContent = h.getAttribute("data-toc-icon") || String(i + 1);
         }
+        var text = document.createElement("span");
+        text.className = "toc__text";
         var label = document.createElement("span");
         label.className = "toc__label";
         label.textContent = h.getAttribute("data-toc-label") || h.textContent.trim();
-        a.appendChild(label);
-        rail.appendChild(a);
+        text.appendChild(label);
+        if (TOC_HINTS[h.id]) {
+          var hint = document.createElement("span");
+          hint.className = "toc__hint";
+          hint.textContent = TOC_HINTS[h.id]();
+          text.appendChild(hint);
+        }
+        a.appendChild(node);
+        a.appendChild(text);
+        li.appendChild(a);
+        tocList.appendChild(li);
         return a;
       });
       document.body.appendChild(rail);
 
-      var updateRail = function () {
-        var y = window.scrollY + window.innerHeight * 0.3;
-        var current = 0;
-        heads.forEach(function (h, i) {
-          if (h.getBoundingClientRect().top + window.scrollY <= y) current = i;
-        });
-        railLinks.forEach(function (a, i) {
-          a.classList.toggle("active", i === current);
+      var tocTrack = rail.querySelector(".toc__track");
+      var tocFill = rail.querySelector(".toc__fill");
+      var ringFill = rail.querySelector(".toc__ring-fill");
+      var tocPct = rail.querySelector(".toc__pct");
+      var RING = 2 * Math.PI * 15.5;
+      ringFill.style.strokeDasharray = RING.toFixed(2);
+
+      // Node centres, relative to .toc__body; re-measured each update because
+      // the hint under the active item expands and shifts the nodes below it.
+      var nodeCenters = function () {
+        return railLinks.map(function (a) {
+          var n = a.querySelector(".toc__node");
+          return n.offsetTop + n.offsetHeight / 2;
         });
       };
-      window.addEventListener("scroll", updateRail, { passive: true });
-      window.addEventListener("resize", updateRail);
+
+      var tocTicking = false;
+      var updateRail = function () {
+        tocTicking = false;
+        var maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        var progress = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+        var y = window.scrollY + window.innerHeight * 0.3;
+        var tops = heads.map(function (h) {
+          return h.getBoundingClientRect().top + window.scrollY;
+        });
+        var current = 0;
+        tops.forEach(function (t, i) {
+          if (t <= y) current = i;
+        });
+        var atEnd = window.scrollY >= maxScroll - 2;
+        if (atEnd) current = heads.length - 1;
+        var frac = 0;
+        if (!atEnd && current < heads.length - 1) {
+          frac = Math.min(1, Math.max(0, (y - tops[current]) / (tops[current + 1] - tops[current])));
+        }
+        railLinks.forEach(function (a, i) {
+          a.classList.toggle("is-done", i < current);
+          a.classList.toggle("active", i === current);
+          if (i === current) a.setAttribute("aria-current", "true");
+          else a.removeAttribute("aria-current");
+        });
+        var c = nodeCenters();
+        var last = c.length - 1;
+        tocTrack.style.top = c[0] + "px";
+        tocTrack.style.height = c[last] - c[0] + "px";
+        var at = current < last ? c[current] + frac * (c[current + 1] - c[current]) : c[last];
+        tocFill.style.height = Math.max(0, at - c[0]) + "px";
+        ringFill.style.strokeDashoffset = (RING * (1 - progress)).toFixed(2);
+        tocPct.textContent = Math.round(progress * 100) + "%";
+      };
+      var scheduleRail = function () {
+        if (!tocTicking) {
+          tocTicking = true;
+          window.requestAnimationFrame(updateRail);
+        }
+      };
+      window.addEventListener("scroll", scheduleRail, { passive: true });
+      window.addEventListener("resize", scheduleRail);
+      rail.addEventListener("transitionend", scheduleRail);
       updateRail();
     }
   }
@@ -140,10 +249,14 @@
     var search = document.querySelector(".pub-filter");
     var typeBtns = Array.prototype.slice.call(document.querySelectorAll("[data-type-filter]"));
     var leadBtn = document.querySelector("[data-lead-filter]");
+    var topicBtns = Array.prototype.slice.call(document.querySelectorAll("[data-topic-filter]"));
+    var hasTopic = function (p, key) {
+      return (" " + (p.getAttribute("data-topic") || "") + " ").indexOf(" " + key + " ") !== -1;
+    };
     var groupBtns = Array.prototype.slice.call(document.querySelectorAll("[data-group-by]"));
     var countLine = document.querySelector("[data-pub-count]");
     var emptyMsg = document.querySelector(".pub-empty");
-    var state = { type: "all", lead: false, group: "type", q: "" };
+    var state = { type: "all", lead: false, topic: "all", group: "type", q: "" };
     try {
       var savedGroup = localStorage.getItem("pubGroup");
       if (savedGroup === "type" || savedGroup === "year") state.group = savedGroup;
@@ -160,6 +273,15 @@
       var slot = btn.querySelector(".pub-chip__n");
       if (slot) slot.textContent = n;
       if (!n && key !== "all") btn.hidden = true;
+    });
+    topicBtns.forEach(function (btn) {
+      var key = btn.getAttribute("data-topic-filter");
+      if (key === "all") return;
+      var slot = btn.querySelector(".pub-chip__n");
+      if (slot)
+        slot.textContent = countOf(function (p) {
+          return hasTopic(p, key);
+        });
     });
     if (leadBtn) {
       var leadSlot = leadBtn.querySelector(".pub-chip__n");
@@ -179,6 +301,7 @@
         var hit =
           (state.type === "all" || p.getAttribute("data-type") === state.type) &&
           (!state.lead || p.hasAttribute("data-lead")) &&
+          (state.topic === "all" || hasTopic(p, state.topic)) &&
           (!state.q || p.textContent.toLowerCase().indexOf(state.q) !== -1);
         p.hidden = !hit;
         if (hit) shown++;
@@ -193,6 +316,9 @@
         b.setAttribute("aria-pressed", b.getAttribute("data-type-filter") === state.type ? "true" : "false");
       });
       if (leadBtn) leadBtn.setAttribute("aria-pressed", state.lead ? "true" : "false");
+      topicBtns.forEach(function (b) {
+        b.setAttribute("aria-pressed", b.getAttribute("data-topic-filter") === state.topic ? "true" : "false");
+      });
       if (countLine) {
         countLine.textContent =
           shown === allPubs.length
@@ -268,6 +394,12 @@
         state.lead = !state.lead;
         apply();
       });
+    topicBtns.forEach(function (b) {
+      b.addEventListener("click", function () {
+        state.topic = b.getAttribute("data-topic-filter");
+        apply();
+      });
+    });
     groupBtns.forEach(function (b) {
       b.addEventListener("click", function () {
         state.group = b.getAttribute("data-group-by");
@@ -388,3 +520,28 @@
   var year = document.querySelector("[data-year]");
   if (year) year.textContent = new Date().getFullYear();
 })();
+
+/* Publication figure lightbox */
+(function () {
+  var box = document.querySelector("[data-lightbox]");
+  if (!box || typeof box.showModal !== "function") return;
+  var img = box.querySelector(".lightbox__img");
+  var cap = box.querySelector(".lightbox__caption");
+  var opener = null;
+  document.querySelectorAll("[data-zoom]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      opener = btn;
+      img.src = btn.getAttribute("data-zoom");
+      img.alt = "Figure from " + btn.getAttribute("data-zoom-title");
+      cap.textContent = btn.getAttribute("data-zoom-title");
+      box.showModal();
+    });
+  });
+  box.querySelector("[data-lightbox-close]").addEventListener("click", function () { box.close(); });
+  box.addEventListener("click", function (e) { if (e.target === box) box.close(); });
+  box.addEventListener("close", function () {
+    img.removeAttribute("src");
+    if (opener) opener.focus();
+  });
+})();
+
