@@ -1279,43 +1279,48 @@ blockquote {
   color: var(--muted);
 }
 
-.toc__ring {
-  position: relative;
+.toc__progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* π progress mark: its three strokes draw in turn as the page is read. */
+.toc__pi {
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
+  overflow: visible;
 }
 
-.toc__ring svg {
-  width: 100%;
-  height: 100%;
-  transform: rotate(-90deg);
-}
-
-.toc__ring circle {
+.toc__pi path {
   fill: none;
-  stroke-width: 3;
-}
-
-.toc__ring-track {
-  stroke: var(--divider);
-}
-
-.toc__ring-fill {
-  stroke: var(--accent);
+  stroke-width: 2.6;
   stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.toc__pi-track {
+  stroke: rgba(var(--accent-rgb), 0.15);
+}
+
+.toc__pi-fill {
+  stroke: var(--accent);
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
   transition: stroke-dashoffset 0.15s linear;
 }
 
+.toc__pi.is-full .toc__pi-fill {
+  filter: drop-shadow(0 0 3px rgba(var(--accent-rgb), 0.45));
+}
+
 .toc__pct {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.56rem;
+  min-width: 2.6rem;
+  font-size: 0.72rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+  text-align: right;
   color: var(--text);
 }
 
@@ -1467,7 +1472,7 @@ blockquote {
   .toc__label,
   .toc__hint,
   .toc__fill,
-  .toc__ring-fill {
+  .toc__pi-fill {
     transition: none;
   }
 

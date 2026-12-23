@@ -92,9 +92,9 @@
       rail.setAttribute("aria-label", "On this page");
       rail.innerHTML =
         '<div class="toc__head"><span class="toc__title">On this page</span>' +
-        '<span class="toc__ring" aria-hidden="true"><svg viewBox="0 0 36 36">' +
-        '<circle class="toc__ring-track" cx="18" cy="18" r="15.5"></circle>' +
-        '<circle class="toc__ring-fill" cx="18" cy="18" r="15.5"></circle></svg>' +
+        '<span class="toc__progress" aria-hidden="true"><svg class="toc__pi" viewBox="0 0 32 32">' +
+        '<path class="toc__pi-track" d="M5 10.5C6 8.6 7.6 7.5 10 7.5H27"></path><path class="toc__pi-track" d="M12.5 7.5C12.5 14.5 11.3 20.5 7.5 25"></path><path class="toc__pi-track" d="M21 7.5V21.2C21 23.8 22.3 25 24.3 25C25.9 25 27 24 27.5 22.6"></path>' +
+        '<path class="toc__pi-fill" pathLength="100" d="M5 10.5C6 8.6 7.6 7.5 10 7.5H27"></path><path class="toc__pi-fill" pathLength="100" d="M12.5 7.5C12.5 14.5 11.3 20.5 7.5 25"></path><path class="toc__pi-fill" pathLength="100" d="M21 7.5V21.2C21 23.8 22.3 25 24.3 25C25.9 25 27 24 27.5 22.6"></path></svg>' +
         '<span class="toc__pct">0%</span></span></div>' +
         '<div class="toc__body"><span class="toc__track" aria-hidden="true"><span class="toc__fill"></span></span>' +
         '<ol class="toc__list"></ol></div>';
@@ -140,10 +140,15 @@
 
       var tocTrack = rail.querySelector(".toc__track");
       var tocFill = rail.querySelector(".toc__fill");
-      var ringFill = rail.querySelector(".toc__ring-fill");
+      var tocPi = rail.querySelector(".toc__pi");
+      var piStrokes = Array.prototype.slice.call(rail.querySelectorAll(".toc__pi-fill"));
+      // Share of the reading progress each stroke covers: bar, left leg, right leg.
+      var PI_SPANS = [
+        [0, 0.38],
+        [0.38, 0.66],
+        [0.66, 1]
+      ];
       var tocPct = rail.querySelector(".toc__pct");
-      var RING = 2 * Math.PI * 15.5;
-      ringFill.style.strokeDasharray = RING.toFixed(2);
 
       // Node centres, relative to .toc__body; re-measured each update because
       // the hint under the active item expands and shifts the nodes below it.
@@ -159,6 +164,7 @@
         tocTicking = false;
         var maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
         var progress = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+        if (window.scrollY >= maxScroll - 2) progress = 1;
         var y = window.scrollY + window.innerHeight * 0.3;
         var tops = heads.map(function (h) {
           return h.getBoundingClientRect().top + window.scrollY;
@@ -185,7 +191,12 @@
         tocTrack.style.height = c[last] - c[0] + "px";
         var at = current < last ? c[current] + frac * (c[current + 1] - c[current]) : c[last];
         tocFill.style.height = Math.max(0, at - c[0]) + "px";
-        ringFill.style.strokeDashoffset = (RING * (1 - progress)).toFixed(2);
+        piStrokes.forEach(function (stroke, i) {
+          var span = PI_SPANS[i];
+          var part = Math.min(1, Math.max(0, (progress - span[0]) / (span[1] - span[0])));
+          stroke.style.strokeDashoffset = (100 * (1 - part)).toFixed(2);
+        });
+        tocPi.classList.toggle("is-full", progress >= 0.999);
         tocPct.textContent = Math.round(progress * 100) + "%";
       };
       var scheduleRail = function () {
